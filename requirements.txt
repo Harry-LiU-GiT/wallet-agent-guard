@@ -1,0 +1,7 @@
+web3==8.0.0
+eth-tester==0.14.0b1
+py-evm==0.12.1b1
+eth-hash[pycryptodome]==0.8.0
+openai==3.76.1
+python-dotenv==1.2.5
+pytest==9.2.0
