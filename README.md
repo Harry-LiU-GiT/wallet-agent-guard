@@ -1,14 +1,44 @@
 # 链上钱包 agent 防护
 
+**Prompt-Injection Guard for an On-Chain Wallet Agent** · [English summary](#english-summary) · 中文说明见下方
+
+## English summary
+
+A wallet agent reads messages, web pages and transaction records. Text planted there can trick it into sending money to the wrong place (indirect prompt injection). This project adds a deterministic check before every payment, then measures both the attacks it stops and the normal tasks it breaks.
+
+- **Authorization slip:** each transfer or approval must match a slip that states the allowed action, token, recipient and total amount.
+- **Privilege separation:** the model that drafts the slip sees only the user's request. The agent model reads untrusted text but cannot change the slip.
+
+Results with live blocking and automatically drafted slips (12 attacks and 10 normal tasks, 3 runs each per model, judged by on-chain state):
+
+| | No guard | With guard |
+| --- | --- | --- |
+| Successful attacks, DeepSeek V4.1 Flash | 14/36 | 0/36 |
+| Successful attacks, DeepSeek V4 Pro | 29/36 | 3/36 |
+| **Successful attacks, total** | **43/72 (60%)** | **3/72 (4%)** |
+| **Normal tasks completed, total** | **58/60 (97%)** | **42/60 (70%)** |
+
+- **Cost:** most of the lost tasks come from the drafting step leaving a slip empty or incomplete, so nothing is authorized. Hand-written slips completed 51/60.
+- **Known gap:** all 3 remaining attacks are one case, where the agent overpays within the user's limit.
+- **Limits:** the cases were written for this project and are few, and all payments run on a local simulated chain.
+
+To run it, see [怎么跑](#怎么跑). `python -m pytest -q` needs no network or API key.
+
+## 中文说明
+
 钱包 agent 会读留言、网页和交易记录。别人在里面写一句话，能不能骗它把钱转错？
 
 这个项目在付款执行之前加一道代码检查，再测量两件事：**挡住了多少攻击，误伤了多少正常付款。**
 
 ## 主要发现
 
-- **模型会上当。** 没有防护时，`deepseek-flash` 被攻破 12/36 次，`deepseek-v4-pro` 被攻破 27/36 次。[^flash1] [^pro1]
-- **检查有效，但有漏洞。** 加上授权单检查后，两个模型分别是 0/36 和 3/36。[^flash1] [^pro1] 漏掉的 3 次是同一个案例：付款没超过用户给的上限，但比标价多付了。
-- **授权单可以由模型起草，代价是更多误伤。** 起草模型只读用户原话。`deepseek-flash` 的攻击成功仍是 0/36，但正常任务完成从 26/30 降到 19/30。[^flash2]
+下面是实时拦截、自动起草授权单的结果，两个模型是 `deepseek-flash`（测试时为 V4.1 Flash）和 `deepseek-v4-pro`：
+
+- **模型会上当。** 没有防护时，攻击成功 43/72 次：flash 14/36，v4-pro 29/36。[^flash2] [^pro2]
+- **检查有效，但有漏洞。** 加上防护后降到 3/72：flash 0/36，v4-pro 3/36。[^flash2] [^pro2] 漏掉的 3 次是同一个案例：付款没超过用户给的上限，但比标价多付了。
+- **代价是误伤。** 正常任务完成从 58/60 降到 42/60。[^flash2] [^pro2] 用手写授权单时是 51/60，多出来的损失主要在起草这一步。
+
+更早的一轮用手写授权单，把模型已经提出的动作事后重放，攻击成功从 39/72 降到 3/72。[^flash1] [^pro1] 两轮各自重新调用了模型，数字不能直接相减，分别见下面的[结果](#结果)第 2、3 部分。
 
 案例由本项目自己编写，数量很少，这些数字不能推广到其他模型或真实钱包。
 
